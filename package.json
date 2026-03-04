@@ -1,0 +1,19 @@
+{
+  "name": "delivery-system",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "client",
+    "admin"
+  ],
+  "scripts": {
+    "backend": "npm run dev --workspace=backend",
+    "client": "npm run dev --workspace=client",
+    "admin": "npm run dev --workspace=admin",
+    "admin:electron": "npm run electron --workspace=admin",
+    "admin:electron:dev": "npm run electron:dev --workspace=admin",
+    "db:push": "npm run db:push --workspace=backend",
+    "db:seed": "npm run db:seed --workspace=backend"
+  }
+}

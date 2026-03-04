@@ -1,0 +1,216 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                   String    @id @default(uuid())
+  phone                String    @unique
+  name                 String?
+  email                String?
+  role                 String    // customer, admin, attendant, kitchen, delivery
+  password             String?   // só para staff
+  lastAddress          String?
+  lastComplement       String?
+  lastCityId           String?
+  lastDeliveryZoneId   String?
+  lastPaymentMethod    String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  customerOrders       Order[]   @relation("CustomerOrders")
+  deliveryOrders       Order[]   @relation("DeliveryUserOrders")
+  deliveries           Delivery[]
+}
+
+model Category {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Flavor {
+  id        String   @id @default(uuid())
+  name      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Product {
+  id          String        @id @default(uuid())
+  name        String
+  description String?
+  price       Float         // preço base (usado se não tiver tamanhos)
+  category    String        // nome da categoria (pizza, bebida, etc)
+  imageUrl    String?
+  maxFlavors  Int?          // fallback para pizza sem tamanhos
+  active      Boolean       @default(true)
+  comboOnly   Boolean       @default(false) // true = não aparece no cardápio, só em combos
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  sizes       ProductSize[]
+  comboItems  ComboItem[]
+  orderItems  OrderItem[]
+  promotions  PromotionProduct[]
+}
+
+model ProductSize {
+  id         String   @id @default(uuid())
+  productId String
+  name       String   // Pequena, Média, Grande
+  slices    Int      // quantidade de pedaços
+  maxFlavors Int     @default(1) // máx. sabores neste tamanho
+  price     Float
+  sortOrder Int      @default(0)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Combo {
+  id           String            @id @default(uuid())
+  name         String
+  description  String?
+  price        Float             // usado quando priceMode = fixed
+  priceMode    String            @default("fixed") // "fixed" | "from_items"
+  comboType    String            @default("fixed") // "fixed" = itens pré-definidos; "choice" = cliente escolhe por categoria (estilo iFood)
+  imageUrl     String?
+  active       Boolean           @default(true)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  items        ComboItem[]
+  choiceSlots  ComboChoiceSlot[]
+  orderItems   OrderItem[]
+}
+
+model ComboChoiceSlot {
+  id             String  @id @default(uuid())
+  comboId        String
+  label          String  // ex: "Escolha sua bebida"
+  category       String  // nome da categoria
+  sortOrder      Int     @default(0)
+  maxSelections  Int     @default(1) // 1 = escolhe um; >1 = pode escolher até N no mesmo passo
+  required       Boolean @default(true) // false = passo opcional (cliente pode não escolher)
+  combo          Combo   @relation(fields: [comboId], references: [id], onDelete: Cascade)
+}
+
+model ComboItem {
+  id        String  @id @default(uuid())
+  comboId   String
+  productId String
+  quantity  Int     @default(1)
+  combo     Combo   @relation(fields: [comboId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Promotion {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  discountType String  // percent | fixed
+  discountValue Float
+  validFrom   DateTime
+  validUntil  DateTime
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  products    PromotionProduct[]
+}
+
+model PromotionProduct {
+  id          String    @id @default(uuid())
+  promotionId String
+  productId   String
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model City {
+  id         String      @id @default(uuid())
+  name       String
+  sortOrder  Int         @default(0)
+  balnearios Balneario[]
+}
+
+model Balneario {
+  id     String  @id @default(uuid())
+  cityId String?
+  name   String
+  freight Float
+  city   City?   @relation(fields: [cityId], references: [id], onDelete: SetNull)
+}
+
+model Table {
+  id        String   @id @default(uuid())
+  name      String   // ex: Mesa 1, Mesa 2
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  orders    Order[]
+}
+
+model Order {
+  id              String   @id @default(uuid())
+  customerId      String?
+  customerPhone   String
+  customerName    String?
+  tableId         String?  // quando preenchido = pedido de mesa (consumo no local)
+  status         String   // open, pending, confirmed, preparing, ready, out_for_delivery, delivered, cancelled
+  paymentMethod  String   // money, card, pix
+  subtotal        Float
+  freight         Float    @default(0)
+  total           Float
+  address         String
+  complement      String?
+  city            String?
+  neighborhood    String?
+  balneario       String?
+  latitude        Float?
+  longitude       Float?
+  deliveryUserId  String?
+  deliveryToken   String?   // token para link do entregador (acesso sem login)
+  notes           String?
+  comandaPrintedItemsCount Int @default(0) // pedidos de mesa: quantos itens já foram impressos na comanda (cozinha)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  customer        User?    @relation("CustomerOrders", fields: [customerId], references: [id])
+  deliveryUser    User?    @relation("DeliveryUserOrders", fields: [deliveryUserId], references: [id])
+  table           Table?   @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  items           OrderItem[]
+  deliveries      Delivery[]
+}
+
+model Delivery {
+  id        String   @id @default(uuid())
+  orderId   String
+  userId    String
+  status    String   // assigned, out_for_delivery, delivered
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model OrderItem {
+  id                 String   @id @default(uuid())
+  orderId            String
+  productId          String?
+  comboId            String?
+  name               String   // nome exibido (combo ou produto)
+  quantity           Int      @default(1)
+  unitPrice          Float
+  total              Float
+  sizeId             String?  // tamanho escolhido (pizza)
+  sizeName           String?  // ex: Média
+  flavors            String?  // JSON: sabores selecionados para pizza
+  comboCustomization String?  // JSON: [{ productId, sizeId, sizeName, flavors }] para itens do combo
+  order              Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product            Product? @relation(fields: [productId], references: [id])
+  combo              Combo?   @relation(fields: [comboId], references: [id])
+}
+
